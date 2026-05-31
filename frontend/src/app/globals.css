@@ -1,0 +1,101 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap');
+@import "tailwindcss";
+
+:root {
+  --background: #0a0e17; /* Deep slate background */
+  --foreground: #f8fafc;
+  
+  --primary: 150 76% 35%; /* Emerald Mint */
+  --primary-hover: 150 76% 30%;
+  --accent: 38 92% 50%; /* Amber Golden */
+  --accent-hover: 38 92% 45%;
+  
+  --card-bg: 215 20% 15% / 0.7; /* Glassmorphism background */
+  --border-light: 0 0% 100% / 0.08; /* Glassmorphism border */
+  
+  --font-outfit: 'Outfit', sans-serif;
+  --font-inter: 'Inter', sans-serif;
+}
+
+@theme {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: hsl(var(--primary));
+  --color-primary-hover: hsl(var(--primary-hover));
+  --color-accent: hsl(var(--accent));
+  --color-accent-hover: hsl(var(--accent-hover));
+  --color-card: hsla(var(--card-bg));
+  --color-border-glass: hsla(var(--border-light));
+  
+  --font-sans: var(--font-inter);
+  --font-display: var(--font-outfit);
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-inter);
+  overflow-x: hidden;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-outfit);
+}
+
+/* ============================================
+   Efeitos de Glassmorphism e Mesh Gradients
+   ============================================ */
+
+.glass-panel {
+  background-color: hsla(var(--card-bg));
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid hsla(var(--border-light));
+  border-radius: 1rem;
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+}
+
+.glass-input {
+  background-color: rgba(10, 14, 23, 0.6);
+  border: 1px solid hsla(var(--border-light));
+  border-radius: 0.75rem;
+  color: #f8fafc;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.glass-input:focus {
+  outline: none;
+  border-color: hsl(var(--primary));
+  box-shadow: 0 0 0 2px hsla(var(--primary) / 0.2);
+}
+
+/* Mesh Gradients de Fundo Desfocados */
+.mesh-gradient-emerald {
+  position: absolute;
+  width: 500px;
+  height: 500px;
+  background: radial-gradient(circle, hsla(var(--primary) / 0.12) 0%, rgba(10, 14, 23, 0) 70%);
+  filter: blur(80px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.mesh-gradient-amber {
+  position: absolute;
+  width: 400px;
+  height: 400px;
+  background: radial-gradient(circle, hsla(var(--accent) / 0.08) 0%, rgba(10, 14, 23, 0) 70%);
+  filter: blur(80px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Animações e Transições Premium */
+.animate-glow {
+  box-shadow: 0 0 15px 2px hsla(var(--primary) / 0.4);
+  transition: all 0.3s ease;
+}
+
+.animate-glow:hover {
+  box-shadow: 0 0 25px 4px hsla(var(--primary) / 0.6);
+}

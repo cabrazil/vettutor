@@ -1,0 +1,406 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ============================================
+// Enums
+// ============================================
+
+enum UserRole {
+  OWNER
+  ADMIN
+  VET
+  STAFF
+}
+
+enum Species {
+  DOG
+  CAT
+}
+
+enum PetSex {
+  MALE
+  FEMALE
+}
+
+enum ProcedureCategory {
+  VACCINE
+  BATH
+  GROOMING
+  CHECKUP
+  DEWORMING
+  FLEA_TICK
+  EXAM
+  MEDICATION
+  OTHER
+}
+
+enum ReminderStatus {
+  PENDING
+  SENT
+  ACKNOWLEDGED
+  EXPIRED
+  CANCELLED
+}
+
+enum ReminderChannel {
+  PUSH
+  EMAIL
+  WHATSAPP
+  SMS
+}
+
+enum ImportStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum ChatSessionState {
+  AWAITING_CONFIRMATION // Aguardando o tutor confirmar interesse no retorno
+  AWAITING_SLOT         // Tutor confirmou, aguardando escolha do horário
+  RESERVING             // Horário escolhido, pré-reserva solicitada (bloqueio 60s)
+  COMPLETED             // Agendamento efetivado com sucesso
+  CANCELLED             // Tutor desistiu ou expirou sem confirmar
+}
+
+// ============================================
+// Models
+// ============================================
+
+/// HealthCheck temporário/auditoria
+model HealthCheck {
+  id        String   @id @default(uuid()) @db.Uuid
+  status    String   @default("ok")
+  checkedAt DateTime @default(now())
+
+  @@map("health_checks")
+}
+
+/// Clínica / Pet Shop (Tenant)
+model Clinic {
+  id        String    @id @default(uuid()) @db.Uuid
+  name      String
+  slug      String    @unique
+  email     String?
+  phone     String?
+  address   String?
+  plan      String    @default("FREE") // FREE, GOLD, PLATINUM
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  // Relações
+  users          User[]
+  tutors         Tutor[]
+  pets           Pet[]
+  procedureTypes ProcedureType[]
+  procedures     Procedure[]
+  reminders      Reminder[]
+  retornos       Retorno[]
+  pricings       ClinicPricing[]
+  importJobs     ImportJob[]
+  auditLogs      AuditLog[]
+  chatSessions   ChatSession[]
+
+  @@map("clinics")
+}
+
+/// Usuários internos da clínica
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  clinicId     String    @db.Uuid
+  name         String
+  email        String
+  passwordHash String
+  role         UserRole  @default(STAFF)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  // Relações
+  clinic     Clinic      @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  importJobs ImportJob[]
+  auditLogs  AuditLog[]
+
+  @@unique([clinicId, email]) // Email único por clínica (multi-tenant isolation)
+  @@index([clinicId])
+  @@map("users")
+}
+
+/// Tutor (Dono do Pet)
+model Tutor {
+  id        String    @id @default(uuid()) @db.Uuid
+  clinicId  String    @db.Uuid
+  name      String
+  email     String?
+  phone     String
+  cpf       String?
+  address   String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  // Relações
+  clinic    Clinic     @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  pets      Pet[]
+  reminders Reminder[]
+
+  @@unique([clinicId, phone]) // Evita duplicação de tutor por telefone na mesma clínica
+  @@index([clinicId])
+  @@map("tutors")
+}
+
+/// Pet
+model Pet {
+  id        String    @id @default(uuid()) @db.Uuid
+  clinicId  String    @db.Uuid
+  tutorId   String    @db.Uuid
+  name      String
+  species   Species
+  breed     String?
+  birthDate DateTime?
+  weight    Float?
+  sex       PetSex
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  // Relações
+  clinic     Clinic      @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  tutor      Tutor       @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  procedures Procedure[]
+  reminders  Reminder[]
+
+  @@index([clinicId])
+  @@index([tutorId])
+  @@map("pets")
+}
+
+/// Tipo de Procedimento (Vacina antirrábica, Banho, Vermífugo, etc.)
+model ProcedureType {
+  id                 String            @id @default(uuid()) @db.Uuid
+  clinicId           String            @db.Uuid
+  name               String
+  category           ProcedureCategory @default(OTHER)
+  defaultIntervalDays Int?              // Dias recomendados para recorrência (ex: 365 para vacina anual)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  deletedAt          DateTime?
+
+  // Relações
+  clinic     Clinic      @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  procedures Procedure[]
+
+  @@unique([clinicId, name]) // Nome do procedimento único por clínica
+  @@index([clinicId])
+  @@map("procedure_types")
+}
+
+/// Registro de Procedimento realizado
+model Procedure {
+  id              String    @id @default(uuid()) @db.Uuid
+  clinicId        String    @db.Uuid
+  petId           String    @db.Uuid
+  procedureTypeId String    @db.Uuid
+  performedAt     DateTime  @default(now())
+  nextDueDate     DateTime? // Data limite calculada automaticamente para o próximo
+  notes           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  // Relações
+  clinic        Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  pet           Pet           @relation(fields: [petId], references: [id], onDelete: Cascade)
+  procedureType ProcedureType @relation(fields: [procedureTypeId], references: [id], onDelete: Cascade)
+  reminders     Reminder[]
+
+  @@index([clinicId])
+  @@index([petId])
+  @@index([procedureTypeId])
+  @@map("procedures")
+}
+
+/// Lembrete de Retorno automático ou manual
+model Reminder {
+  id           String          @id @default(uuid()) @db.Uuid
+  clinicId     String          @db.Uuid
+  procedureId  String?         @db.Uuid // Associado a um procedimento de origem (se houver)
+  petId        String          @db.Uuid
+  tutorId      String          @db.Uuid
+  scheduledFor DateTime        // Data que o lembrete deve ser enviado
+  sentAt       DateTime?       // Quando foi enviado de fato
+  channel      ReminderChannel @default(WHATSAPP)
+  status       ReminderStatus  @default(PENDING)
+  errorMessage String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  deletedAt    DateTime?
+
+  // Relações
+  clinic    Clinic     @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  procedure Procedure? @relation(fields: [procedureId], references: [id], onDelete: SetNull)
+  pet       Pet        @relation(fields: [petId], references: [id], onDelete: Cascade)
+  tutor     Tutor      @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+
+  @@index([clinicId])
+  @@index([procedureId])
+  @@index([petId])
+  @@index([tutorId])
+  @@index([status, scheduledFor]) // Otimiza busca de lembretes pendentes pelo Cron
+  @@map("reminders")
+}
+
+/// Job de Importação de dados (CSV/Excel)
+model ImportJob {
+  id           String       @id @default(uuid()) @db.Uuid
+  clinicId     String       @db.Uuid
+  userId       String       @db.Uuid
+  fileName     String
+  status       ImportStatus @default(PENDING)
+  totalRows    Int          @default(0)
+  processedRows Int          @default(0)
+  errors       Json?        // Detalhe de linhas com erros [{ row: 1, error: "CPF inválido" }]
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  deletedAt    DateTime?
+
+  // Relações
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([clinicId])
+  @@index([userId])
+  @@map("import_jobs")
+}
+
+/// Registro de auditoria do sistema (Audit Log)
+model AuditLog {
+  id        String    @id @default(uuid()) @db.Uuid
+  clinicId  String?   @db.Uuid
+  userId    String?   @db.Uuid
+  action    String
+  entity    String
+  entityId  String?
+  oldValue  Json?
+  newValue  Json?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime  @default(now())
+
+  // Relações opcionais (mantém logs mesmo se clínica ou usuário forem deletados, associados como SetNull)
+  clinic    Clinic?   @relation(fields: [clinicId], references: [id], onDelete: SetNull)
+  user      User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([clinicId])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+/// Registro de Retorno importado e sincronizado do ERP Vertis (Massa da Verdade)
+model Retorno {
+  id              String         @id @default(uuid()) @db.Uuid
+  vertisId        Int            // Código único do retorno no Vertis (ex: 228258)
+  clinicId        String         @db.Uuid
+  animalName      String         // Nome do Animal (ex: TORU)
+  ownerName       String         // Proprietário (ex: PHYLIPE MELGES VIEIRA)
+  performedAt     DateTime       // Dt.Atend (Data de atendimento)
+  dueAt           DateTime       // Dt.Retorno (Data máxima de retorno)
+  type            String         // Tipo de procedimento (Vacina, Consulta, Cirurgia, etc.)
+  vertisSituation String         // Situação no Vertis (Pendente, Notificado, Compareceu, etc.)
+  phone1          String         // Telefone1
+  phone2          String?        // Telefone2
+  email           String?        // Email1
+  notes           String?        // Detalhamento (ex: REFORÇO ANUAL CONTRA LEISHMANIOSE)
+  
+  // Estrutura de Filiais / Unidades Operacionais Vertis
+  codUnidNegoc    Int?           // Código da unidade de negócio (ex: 89)
+  codUnidOper     Int?           // Código da unidade operacional (ex: 1, 3, etc)
+  nomUnidOper     String?        // Nome descritivo da filial (ex: CÃES E GATOS CAMPO LIMPO)
+
+  // Controle de Campanhas do VetTutor
+  status          ReminderStatus @default(PENDING) // PENDING, SENT, ACKNOWLEDGED, EXPIRED, CANCELLED
+  token           String         @unique @default(uuid()) // Token da URL de confirmação do tutor
+  sentAt          DateTime?      // Data de envio do WhatsApp
+  acknowledgedAt  DateTime?      // Data que o tutor clicou e confirmou a intenção
+  effectedAt      DateTime?      // Data em que o comparecimento real foi consolidado
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  deletedAt       DateTime?      // Soft delete — padrão do projeto
+
+  // Relações
+  clinic          Clinic         @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@unique([clinicId, vertisId]) // Evita duplicar registros do Vertis na mesma clínica
+  @@index([clinicId])
+  @@index([token])
+  @@index([status])
+  @@index([codUnidOper])
+  @@index([clinicId, codUnidOper])
+  @@map("retornos")
+
+  // Relação com sessões de chatbot
+  chatSessions ChatSession[]
+}
+
+/// Tabela de preços médios por tipo de procedimento (para cálculo de ROI estimado)
+model ClinicPricing {
+  id            String    @id @default(uuid()) @db.Uuid
+  clinicId      String    @db.Uuid
+  procedureType String    // "Vacina", "Consulta", "Cirurgia", "Exame", "Banho", "Tosa"
+  averagePrice  Decimal   @db.Decimal(10, 2) // Ticket médio em R$
+  description   String?   // Descrição opcional (ex: "Consulta clínica geral")
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime? // Soft delete — padrão do projeto
+
+  // Relações
+  clinic        Clinic    @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@unique([clinicId, procedureType]) // Uma clínica tem apenas um preço por tipo
+  @@index([clinicId])
+  @@map("clinic_pricings")
+}
+
+/// Sessão de Chatbot Conversacional via WhatsApp
+/// Rastreia em qual etapa do fluxo de agendamento o tutor está
+model ChatSession {
+  id           String           @id @default(uuid()) @db.Uuid
+  retornoId    String           @db.Uuid          // Retorno preventivo sendo tratado
+  clinicId     String           @db.Uuid          // Clínica dona do fluxo
+  phone        String                             // Telefone do Tutor (número completo 55...)
+  currentState ChatSessionState @default(AWAITING_CONFIRMATION)
+  slotsData    Json?                              // Slots disponíveis gerados para esta sessão [{label, period, date}]
+  selectedSlot Json?                              // Slot pré-reservado pelo tutor
+  reservedAt   DateTime?                          // Timestamp do início do bloqueio de 60s (pré-reserva)
+  paused       Boolean         @default(false)    // Recepcionista pausou o chatbot para atendimento manual
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  deletedAt    DateTime?       // Soft delete exigido pelo middleware global
+
+  // Relações
+  retorno      Retorno         @relation(fields: [retornoId], references: [id], onDelete: Cascade)
+  clinic       Clinic          @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@index([phone])              // Lookup rápido por número ao receber webhook
+  @@index([clinicId])
+  @@index([retornoId])
+  @@index([currentState])       // Monitoramento de sessões ativas
+  @@map("chat_sessions")
+}

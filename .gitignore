@@ -1,0 +1,17 @@
+node_modules/
+.env
+.env.*
+!.env.example
+dist/
+build/
+.next/
+coverage/
+*.log
+.DS_Store
+backend/node_modules/
+backend/dist/
+backend/.env
+frontend/node_modules/
+frontend/.next/
+frontend/.env
+frontend/.env.local

@@ -1,0 +1,8 @@
+{
+  "name": "vettutor-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "echo 'App Mobile Expo não inicializado ainda' && exit 0"
+  }
+}
